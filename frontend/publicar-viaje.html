@@ -125,7 +125,8 @@
         document.getElementById("origin").value = trip.origin.label;
         document.getElementById("destination").value = trip.destination.label;
         const d = new Date(trip.departureAt);
-        document.getElementById("departureDate").value = d.toISOString().slice(0, 10);
+        const pad = (n) => String(n).padStart(2, "0");
+        document.getElementById("departureDate").value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
         document.getElementById("departureTime").value = d.toTimeString().slice(0, 5);
         document.getElementById("seats").value = trip.seatsTotal;
         document.getElementById("price").value = trip.pricePerSeat;

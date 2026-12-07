@@ -129,7 +129,7 @@
     const from = document.getElementById("sFrom").value;
     const to = document.getElementById("sTo").value;
 
-    const qs = new URLSearchParams({ origin, dest, from, to }).toString();
+    const qs = new URLSearchParams({ origin, dest, from, to, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).toString();
     try {
       const { data: results } = await cuApi.get(`/trips/search?${qs}`);
       await renderResults(results);

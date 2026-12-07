@@ -6,6 +6,28 @@ const asyncHandler = require("../utils/asyncHandler");
 const { ok, created, fail } = require("../utils/apiResponse");
 const { haversineKm } = require("../utils/geo");
 
+const DEFAULT_TZ = process.env.APP_TIMEZONE || "America/Mexico_City";
+
+// Hora local (HH:mm) de una fecha en una zona horaria IANA. El servidor corre en UTC,
+// por lo que el filtro por horario debe evaluarse en la zona del usuario, no en la del servidor.
+function localHHmm(date, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(date);
+  const h = parts.find((p) => p.type === "hour").value;
+  const m = parts.find((p) => p.type === "minute").value;
+  return `${h}:${m}`;
+}
+
+function resolveTimeZone(tz) {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return tz;
+  } catch (_) {
+    return DEFAULT_TZ;
+  }
+}
+
 const createTrip = asyncHandler(async (req, res) => {
   const { origin, destination, departureAt, seatsTotal, pricePerSeat, notes, distanceKm } = req.body;
   const trip = await Trip.create({
@@ -105,7 +127,8 @@ const updateTripStatus = asyncHandler(async (req, res) => {
 });
 
 const searchTrips = asyncHandler(async (req, res) => {
-  const { origin, dest, from, to, radius, lat, lng } = req.query;
+  const { origin, dest, from, to, radius, lat, lng, tz } = req.query;
+  const timeZone = tz ? resolveTimeZone(tz) : DEFAULT_TZ;
 
   const filter = {
     status: "upcoming",
@@ -119,7 +142,7 @@ const searchTrips = asyncHandler(async (req, res) => {
 
   if (from || to) {
     trips = trips.filter((t) => {
-      const hhmm = new Date(t.departureAt).toTimeString().slice(0, 5);
+      const hhmm = localHHmm(new Date(t.departureAt), timeZone);
       if (from && hhmm < from) return false;
       if (to && hhmm > to) return false;
       return true;
