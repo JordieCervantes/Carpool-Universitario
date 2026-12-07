@@ -7,7 +7,7 @@
 // En producción (Render), sirve el backend y el front-end desde el
 // mismo origen y deja esto vacío ("/api"); en desarrollo local apunta
 // al puerto del backend.
-const CU_API_BASE = window.CU_API_BASE || "http://localhost:4000/api";
+const CU_API_BASE = window.CU_API_BASE || "https://carpoolu-backend.onrender.com/api";
 // Base para la conexión de Socket.IO (mismo host, sin el sufijo /api).
 const CU_SOCKET_BASE = CU_API_BASE.replace(/\/api\/?$/, "");
 
