@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calificar viaje · CarpoolU</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<div id="cu-navbar-placeholder"></div>
+
+<main class="container py-4" style="max-width:520px;">
+  <h4 class="cu-section-title mb-1">Califica tu viaje</h4>
+  <p class="cu-muted mb-4">Tu viaje ha finalizado. Comparte tu experiencia con la contraparte.</p>
+
+  <div class="cu-card cu-card-body text-center">
+    <div class="mb-3 text-start d-none" id="counterpartSelectBox">
+      <label class="form-label" for="counterpartSelect">¿A quién vas a calificar?</label>
+      <select class="form-select" id="counterpartSelect"></select>
+    </div>
+    <img id="rateFoto" src="" class="cu-avatar cu-avatar-lg mb-3" alt="Foto de la contraparte">
+    <h6 id="rateNombre" class="mb-1"></h6>
+    <div class="small cu-muted mb-4" id="rateRuta"></div>
+
+    <form id="rateForm">
+      <div class="cu-star-input mb-3" id="starInput">
+        <i class="bi bi-star-fill" data-val="1"></i>
+        <i class="bi bi-star-fill" data-val="2"></i>
+        <i class="bi bi-star-fill" data-val="3"></i>
+        <i class="bi bi-star-fill" data-val="4"></i>
+        <i class="bi bi-star-fill" data-val="5"></i>
+      </div>
+      <div class="mb-3 text-start">
+        <label class="form-label" for="rateComment">Comentario (opcional)</label>
+        <textarea class="form-control" id="rateComment" rows="3" maxlength="200" placeholder="Ej. Muy puntual, buena plática"></textarea>
+      </div>
+      <button type="submit" class="btn btn-cu-primary w-100 py-2"><i class="bi bi-send me-1"></i>Enviar calificación</button>
+      <a href="index.html" class="btn btn-link w-100 mt-1 cu-muted">Omitir por ahora</a>
+    </form>
+
+    <div id="rateDone" class="d-none">
+      <i class="bi bi-check-circle-fill text-success" style="font-size:3rem;"></i>
+      <h6 class="mt-3">¡Gracias por tu calificación!</h6>
+      <a href="historial.html" class="btn btn-cu-outline mt-2">Ver historial de viajes</a>
+    </div>
+  </div>
+</main>
+
+<div id="cu-bottomnav-placeholder"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  let trip, candidates = [], selectedCounterpartId = null;
+
+  function showCounterpart(user) {
+    document.getElementById("rateFoto").src = user.foto;
+    document.getElementById("rateNombre").textContent = user.nombre;
+  }
+
+  async function init() {
+    const user = await cuInitPage();
+    if (!user) return;
+
+    const params = new URLSearchParams(location.search);
+    const tripId = params.get("tripId");
+    if (!tripId) { window.location.href = "historial.html"; return; }
+
+    const { data } = await cuApi.get(`/trips/${tripId}`);
+    trip = data.trip;
+    const amDriver = trip.driverId === user.id;
+
+    document.getElementById("rateRuta").textContent = `${trip.origin.label} → ${trip.destination.label} · ${cuFormatDate(trip.departureAt)}`;
+
+    if (amDriver) {
+      const { data: reqs } = await cuApi.get(`/requests?tripId=${trip._id}`);
+      const accepted = reqs.filter(r => r.status === "accepted");
+      candidates = await Promise.all(accepted.map(r => cuApi.get(`/users/${r.passengerId}`).then(res => res.data)));
+    } else {
+      candidates = [data.driver];
+    }
+
+    if (candidates.length === 0) {
+      document.getElementById("rateForm").innerHTML = `<div class="cu-empty-state"><i class="bi bi-people"></i>No hay pasajeros aceptados que calificar en este viaje.</div>`;
+      return;
+    }
+
+    selectedCounterpartId = candidates[0].id;
+    showCounterpart(candidates[0]);
+
+    if (candidates.length > 1) {
+      const box = document.getElementById("counterpartSelectBox");
+      box.classList.remove("d-none");
+      const select = document.getElementById("counterpartSelect");
+      select.innerHTML = candidates.map(c => `<option value="${c.id}">${c.nombre}</option>`).join("");
+      select.addEventListener("change", () => {
+        selectedCounterpartId = select.value;
+        showCounterpart(candidates.find(c => c.id === selectedCounterpartId));
+      });
+    }
+  }
+
+  let selectedStars = 0;
+  const stars = document.querySelectorAll("#starInput .bi");
+  function paintStars(val) {
+    stars.forEach(s => s.classList.toggle("active", parseInt(s.dataset.val) <= val));
+  }
+  stars.forEach(s => {
+    s.addEventListener("mouseenter", () => paintStars(parseInt(s.dataset.val)));
+    s.addEventListener("click", () => { selectedStars = parseInt(s.dataset.val); paintStars(selectedStars); });
+  });
+  document.getElementById("starInput").addEventListener("mouseleave", () => paintStars(selectedStars));
+
+  document.getElementById("rateForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    if (selectedStars === 0) {
+      cuToast("Selecciona al menos 1 estrella antes de enviar.", "danger");
+      return;
+    }
+    const btn = this.querySelector("button[type=submit]");
+    await cuWithSpinner(btn, async () => {
+      try {
+        await cuApi.post("/ratings", {
+          tripId: trip._id,
+          ratedUserId: selectedCounterpartId,
+          stars: selectedStars,
+          comment: document.getElementById("rateComment").value.trim(),
+        });
+        document.getElementById("rateForm").classList.add("d-none");
+        document.getElementById("rateDone").classList.remove("d-none");
+        cuToast("Calificación enviada");
+      } catch (err) {
+        cuToast(err.message || "No se pudo enviar la calificación.", "danger");
+      }
+    });
+  });
+
+  init();
+</script>
+</body>
+</html>

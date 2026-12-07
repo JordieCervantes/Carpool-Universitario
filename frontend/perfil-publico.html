@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfil público · CarpoolU</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<div id="cu-navbar-placeholder"></div>
+
+<main class="container py-4" style="max-width:640px;">
+  <a href="#" onclick="history.back(); return false;" class="small text-decoration-none cu-muted mb-3 d-inline-block"><i class="bi bi-arrow-left me-1"></i>Regresar</a>
+
+  <div class="cu-card cu-card-body text-center mb-4">
+    <img id="ppFoto" src="" class="cu-avatar cu-avatar-lg mb-3" alt="Foto de perfil">
+    <h5 class="mb-1" id="ppNombre"></h5>
+    <div class="cu-muted small mb-3" id="ppCarrera"></div>
+
+    <div class="row text-center mb-3">
+      <div class="col-6">
+        <div class="fw-bold fs-5"><i class="bi bi-star-fill cu-stars"></i> <span id="ppRatingConductor"></span></div>
+        <div class="small cu-muted">Como conductor (<span id="ppTripsConductor"></span> viajes)</div>
+      </div>
+      <div class="col-6">
+        <div class="fw-bold fs-5"><i class="bi bi-star-fill cu-stars"></i> <span id="ppRatingPasajero"></span></div>
+        <div class="small cu-muted">Como pasajero (<span id="ppTripsPasajero"></span> viajes)</div>
+      </div>
+    </div>
+    <p class="cu-muted mb-3" id="ppDescripcion"></p>
+    <div class="alert alert-light border small text-start" id="ppPhoneBox">
+      <i class="bi bi-lock-fill me-1 cu-muted"></i>
+      El número de contacto solo es visible una vez que tengan un viaje confirmado juntos.
+    </div>
+  </div>
+
+  <h6 class="cu-section-title mb-3">Comentarios recientes</h6>
+  <div id="ppComments" class="d-flex flex-column gap-2"></div>
+</main>
+
+<div id="cu-bottomnav-placeholder"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  (async function () {
+    const me = await cuInitPage();
+    if (!me) return;
+
+    const params = new URLSearchParams(location.search);
+    const userId = params.get("userId");
+    if (!userId) { window.location.href = "index.html"; return; }
+
+    const { data: u } = await cuApi.get(`/users/${userId}`);
+
+    document.getElementById("ppFoto").src = u.foto;
+    document.getElementById("ppNombre").textContent = u.nombre;
+    document.getElementById("ppCarrera").textContent = u.carrera;
+    document.getElementById("ppRatingConductor").textContent = (u.ratingConductor || 0).toFixed(1);
+    document.getElementById("ppTripsConductor").textContent = u.tripsConductor;
+    document.getElementById("ppRatingPasajero").textContent = (u.ratingPasajero || 0).toFixed(1);
+    document.getElementById("ppTripsPasajero").textContent = u.tripsPasajero;
+    document.getElementById("ppDescripcion").textContent = u.descripcion || "Sin descripción.";
+
+    const { data: ratings } = await cuApi.get(`/ratings?ratedUserId=${userId}`);
+    const box = document.getElementById("ppComments");
+    box.innerHTML = ratings.length
+      ? ratings.map(r => `
+        <div class="cu-card cu-card-body py-2 px-3">
+          <div class="d-flex justify-content-between">
+            <span class="fw-semibold small">${r.raterId?.nombre || "Estudiante"}</span>
+            <span class="small cu-stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span>
+          </div>
+          <div class="small cu-muted">${r.comment || "Sin comentario."}</div>
+        </div>`).join("")
+      : `<div class="cu-empty-state py-4"><i class="bi bi-chat-square"></i>Aún no tiene comentarios.</div>`;
+  })();
+</script>
+</body>
+</html>

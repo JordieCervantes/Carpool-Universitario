@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mis solicitudes · CarpoolU</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<div id="cu-navbar-placeholder"></div>
+
+<main class="container py-4">
+  <h4 class="cu-section-title mb-4">Mis solicitudes</h4>
+
+  <ul class="nav nav-pills mb-4 flex-nowrap overflow-auto" id="statusTabs">
+    <li class="nav-item"><button class="nav-link active" data-status="pending">Pendientes</button></li>
+    <li class="nav-item"><button class="nav-link" data-status="accepted">Aceptadas</button></li>
+    <li class="nav-item"><button class="nav-link" data-status="rejected">Rechazadas</button></li>
+    <li class="nav-item"><button class="nav-link" data-status="cancelled">Canceladas</button></li>
+  </ul>
+
+  <div id="reqContainer" class="d-flex flex-column gap-3"></div>
+</main>
+
+<!-- Modal cancelar solicitud -->
+<div class="modal fade" id="cancelReqModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title">Cancelar solicitud</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body"><p>¿Deseas cancelar esta solicitud pendiente?</p></div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Regresar</button>
+        <button class="btn btn-danger" id="confirmCancelReqBtn">Sí, cancelar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="cu-bottomnav-placeholder"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  let currentStatus = "pending";
+  let reqToCancel = null;
+  let cancelModal;
+  const tripCache = {}, userCache = {};
+
+  async function getTripCached(id) {
+    if (!tripCache[id]) tripCache[id] = cuApi.get(`/trips/${id}`).then(r => r.data);
+    return tripCache[id];
+  }
+  async function getUserCached(id) {
+    if (!userCache[id]) userCache[id] = cuApi.get(`/users/${id}`).then(r => r.data);
+    return userCache[id];
+  }
+
+  async function render() {
+    const { data: all } = await cuApi.get("/requests/mine");
+    const reqs = all.filter(r => r.status === currentStatus);
+    const container = document.getElementById("reqContainer");
+
+    if (reqs.length === 0) {
+      container.innerHTML = `<div class="cu-empty-state"><i class="bi bi-send"></i>No tienes solicitudes en este estatus.</div>`;
+      return;
+    }
+
+    const cards = await Promise.all(reqs.map(async (r) => {
+      const { trip } = await getTripCached(r.tripId);
+      const driver = await getUserCached(trip.driverId);
+      return `
+      <div class="cu-card cu-card-body">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+          <div>
+            <div class="fw-semibold">${trip.origin.label} <i class="bi bi-arrow-right mx-1 text-muted"></i> ${trip.destination.label}</div>
+            <div class="small cu-muted"><i class="bi bi-clock me-1"></i>${cuFormatDate(trip.departureAt)}</div>
+          </div>
+          ${cuStatusBadge(r.status)}
+        </div>
+        <div class="d-flex align-items-center gap-2 small cu-muted mb-3">
+          <img src="${driver.foto}" class="cu-avatar-sm rounded-circle" alt="Foto de ${driver.nombre}">
+          Conductor: ${driver.nombre} · ${r.seats} asiento(s) solicitado(s)
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="detalle-viaje.html?tripId=${trip._id}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye me-1"></i>Ver viaje</a>
+          ${r.status === "pending" ? `<button class="btn btn-sm btn-outline-danger" onclick="askCancel('${r._id}')"><i class="bi bi-x-circle me-1"></i>Cancelar solicitud</button>` : ""}
+          ${r.status === "accepted" ? `<a href="chat.html?requestId=${r._id}" class="btn btn-sm btn-cu-primary"><i class="bi bi-chat-dots me-1"></i>Abrir chat</a>` : ""}
+        </div>
+      </div>`;
+    }));
+
+    container.innerHTML = cards.join("");
+  }
+
+  document.querySelectorAll("#statusTabs .nav-link").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#statusTabs .nav-link").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentStatus = btn.dataset.status;
+      render();
+    });
+  });
+
+  function askCancel(id) { reqToCancel = id; cancelModal.show(); }
+
+  document.getElementById("confirmCancelReqBtn").addEventListener("click", async () => {
+    try {
+      await cuApi.put(`/requests/${reqToCancel}/status`, { status: "cancelled" });
+      cuToast("Solicitud cancelada", "warning");
+    } catch (err) {
+      cuToast(err.message || "No se pudo cancelar la solicitud.", "danger");
+    }
+    cancelModal.hide();
+    render();
+  });
+
+  (async function () {
+    const user = await cuInitPage();
+    if (!user) return;
+    cancelModal = new bootstrap.Modal(document.getElementById("cancelReqModal"));
+    render();
+  })();
+</script>
+</body>
+</html>

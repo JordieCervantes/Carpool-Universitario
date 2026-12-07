@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscar viaje · CarpoolU</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<div id="cu-navbar-placeholder"></div>
+
+<main class="container py-4">
+  <h4 class="cu-section-title mb-1">Buscar viaje</h4>
+  <p class="cu-muted mb-4">Encuentra conductores con una ruta y horario compatible con el tuyo.</p>
+
+  <div class="cu-card cu-card-body mb-4">
+    <form id="searchForm" class="row g-3" novalidate>
+      <div class="col-md-4">
+        <label class="form-label" for="sOrigin">Origen</label>
+        <input type="text" class="form-control" id="sOrigin" value="Zapopan" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="sDestination">Destino</label>
+        <input type="text" class="form-control" id="sDestination" value="Campus ITESO" required>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="sFrom">Desde</label>
+        <input type="time" class="form-control" id="sFrom" value="06:30">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="sTo">Hasta</label>
+        <input type="time" class="form-control" id="sTo" value="07:30">
+      </div>
+      <div class="col-12 d-flex justify-content-between align-items-center">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Vista">
+          <button type="button" class="btn btn-cu-outline active" id="viewListBtn"><i class="bi bi-list-ul me-1"></i>Lista</button>
+          <button type="button" class="btn btn-outline-secondary" id="viewMapBtn"><i class="bi bi-map me-1"></i>Mapa</button>
+        </div>
+        <button type="submit" class="btn btn-cu-primary px-4"><i class="bi bi-search me-1"></i>Buscar</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="resultsLoading" class="d-none">
+    <div class="d-flex flex-column gap-3">
+      <div class="cu-skeleton" style="height:96px;"></div>
+      <div class="cu-skeleton" style="height:96px;"></div>
+      <div class="cu-skeleton" style="height:96px;"></div>
+    </div>
+  </div>
+
+  <div id="mapView" class="cu-map-placeholder d-none mb-3">
+    <div class="text-center">
+      <i class="bi bi-map fs-1 d-block mb-1"></i>
+      <span class="small">Vista de mapa con resultados (Leaflet + OpenStreetMap)</span>
+    </div>
+  </div>
+
+  <div id="resultsList" class="d-flex flex-column gap-3"></div>
+</main>
+
+<div id="cu-bottomnav-placeholder"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  const driverCache = {};
+  async function getDriver(id) {
+    if (!driverCache[id]) {
+      driverCache[id] = cuApi.get(`/users/${id}`).then(r => r.data).catch(() => ({ nombre: "Conductor", foto: "", ratingConductor: 0 }));
+    }
+    return driverCache[id];
+  }
+
+  async function renderResults(trips) {
+    const list = document.getElementById("resultsList");
+    if (trips.length === 0) {
+      list.innerHTML = `
+        <div class="cu-empty-state">
+          <i class="bi bi-emoji-frown"></i>
+          No encontramos viajes para esa ventana de horario.<br>
+          <button class="btn btn-sm btn-cu-outline mt-3" onclick="document.getElementById('sTo').value='09:00'; document.getElementById('searchForm').requestSubmit();">
+            Ampliar ventana horaria a 2 horas
+          </button>
+        </div>`;
+      return;
+    }
+    const withDrivers = await Promise.all(trips.map(async (t) => ({ t, driver: await getDriver(t.driverId) })));
+
+    list.innerHTML = withDrivers.map(({ t, driver }) => {
+      const seatsLeft = t.seatsTotal - t.seatsTaken;
+      return `
+      <a href="detalle-viaje.html?tripId=${t._id}" class="text-decoration-none text-dark">
+        <div class="cu-card cu-card-hover cu-card-body">
+          <div class="row align-items-center g-3">
+            <div class="col-auto">
+              <img src="${driver.foto}" class="cu-avatar" alt="Foto de ${driver.nombre}">
+            </div>
+            <div class="col">
+              <div class="d-flex justify-content-between flex-wrap">
+                <div class="fw-semibold">${driver.nombre} <span class="small cu-muted fw-normal"><i class="bi bi-star-fill cu-stars"></i> ${(driver.ratingConductor || 0).toFixed(1)}</span></div>
+                <div class="fw-semibold" style="color:var(--cu-primary)">$${t.pricePerSeat} <span class="small cu-muted fw-normal">/ asiento</span></div>
+              </div>
+              <div class="small cu-muted">${t.origin.label} <i class="bi bi-arrow-right mx-1"></i> ${t.destination.label}</div>
+              <div class="d-flex flex-wrap gap-3 small mt-1">
+                <span><i class="bi bi-clock me-1"></i>${cuFormatDate(t.departureAt)}</span>
+                <span><i class="bi bi-signpost me-1"></i>${t.distanceKm ?? "—"} km</span>
+                <span class="${seatsLeft <= 1 ? 'text-danger' : 'cu-muted'}"><i class="bi bi-people me-1"></i>${seatsLeft} lugar(es) disponibles</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </a>`;
+    }).join("");
+  }
+
+  async function doSearch() {
+    document.getElementById("resultsList").innerHTML = "";
+    document.getElementById("resultsLoading").classList.remove("d-none");
+
+    const origin = document.getElementById("sOrigin").value.trim();
+    const dest = document.getElementById("sDestination").value.trim();
+    const from = document.getElementById("sFrom").value;
+    const to = document.getElementById("sTo").value;
+
+    const qs = new URLSearchParams({ origin, dest, from, to }).toString();
+    try {
+      const { data: results } = await cuApi.get(`/trips/search?${qs}`);
+      await renderResults(results);
+    } catch (err) {
+      cuToast(err.message || "No se pudo buscar viajes.", "danger");
+    } finally {
+      document.getElementById("resultsLoading").classList.add("d-none");
+    }
+  }
+
+  document.getElementById("searchForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    doSearch();
+  });
+
+  document.getElementById("viewListBtn").addEventListener("click", function () {
+    this.classList.add("active"); this.classList.replace("btn-outline-secondary", "btn-cu-outline");
+    const mapBtn = document.getElementById("viewMapBtn");
+    mapBtn.classList.remove("active"); mapBtn.classList.replace("btn-cu-outline", "btn-outline-secondary");
+    document.getElementById("mapView").classList.add("d-none");
+    document.getElementById("resultsList").classList.remove("d-none");
+  });
+  document.getElementById("viewMapBtn").addEventListener("click", function () {
+    this.classList.add("active"); this.classList.replace("btn-outline-secondary", "btn-cu-outline");
+    const listBtn = document.getElementById("viewListBtn");
+    listBtn.classList.remove("active"); listBtn.classList.replace("btn-cu-outline", "btn-outline-secondary");
+    document.getElementById("mapView").classList.remove("d-none");
+    document.getElementById("resultsList").classList.add("d-none");
+  });
+
+  (async function () {
+    const user = await cuInitPage();
+    if (!user) return;
+    doSearch();
+  })();
+</script>
+</body>
+</html>
